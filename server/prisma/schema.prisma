@@ -1,0 +1,309 @@
+// This is your Prisma schema file
+// Learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ─────────────────────────────────────────
+// USER & AUTH
+// ─────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  passwordHash  String
+  isActive      Boolean   @default(true)
+  lastLogin     DateTime?
+
+  // Gamification
+  xp            Int       @default(0)
+  level         Int       @default(1)
+  streak        Int       @default(0)
+  lastStreakDate DateTime?
+
+  // Stats
+  totalInterviews Int     @default(0)
+  avgScore        Float   @default(0)
+  bestScore       Float   @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  profile      Profile?
+  resumes      Resume[]
+  interviews   Interview[]
+  achievements Achievement[]
+  learningPath LearningPath?
+  refreshTokens RefreshToken[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Profile {
+  id          String  @id @default(cuid())
+  userId      String  @unique
+  avatar      String?
+  bio         String?
+  targetRole  String?
+  experience  String? // "fresher" | "0-1" | "1-3" | "3-5" | "5+"
+  linkedIn    String?
+  github      String?
+  phone       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+// ─────────────────────────────────────────
+// RESUME
+// ─────────────────────────────────────────
+
+model Resume {
+  id          String   @id @default(cuid())
+  userId      String
+  filename    String
+  rawText     String   @db.Text
+  parsedAt    DateTime @default(now())
+
+  // AI-extracted data
+  skills      Json? // Array of skills
+  technologies Json?
+  experience  Json?    // Array of {company, role, duration, description}
+  education   Json?    // Array of {institution, degree, year}
+  projects    Json?    // Array of {name, description, technologies}
+
+  // AI-generated roadmap
+  roadmap        Json?   // {tracks: [], recommendations: [], strengths: [], gaps: []}
+  skillAssessment Json?  // {skill: score}
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("resumes")
+}
+
+// ─────────────────────────────────────────
+// INTERVIEW SESSION
+// ─────────────────────────────────────────
+
+enum InterviewStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum DifficultyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+model Interview {
+  id         String          @id @default(cuid())
+  userId     String
+  title      String
+  role       String          // "Frontend Developer", "Backend Developer", etc.
+  company    String?         // "Google", "Amazon", etc.
+  difficulty DifficultyLevel @default(INTERMEDIATE)
+  status     InterviewStatus @default(PENDING)
+
+  // Scores
+  totalScore    Float?
+  categoryScores Json?  // { technical: 80, hr: 75, communication: 85 }
+
+  // Speech analytics
+  speechAnalytics Json? // { wpm, fillerWords, confidenceScore, pauseCount }
+
+  // Timing
+  startedAt   DateTime?
+  completedAt DateTime?
+  duration    Int?      // seconds
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questions Question[]
+  responses Response[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("interviews")
+}
+
+// ─────────────────────────────────────────
+// QUESTIONS
+// ─────────────────────────────────────────
+
+enum QuestionCategory {
+  TECHNICAL
+  HR
+  SYSTEM_DESIGN
+  DATABASE
+  DSA
+  BEHAVIORAL
+}
+
+model Question {
+  id          String           @id @default(cuid())
+  interviewId String
+  orderIndex  Int
+
+  // Content
+  text        String           @db.Text
+  category    QuestionCategory @default(TECHNICAL)
+  isFollowUp  Boolean          @default(false)
+  parentId    String?          // Reference to parent question if follow-up
+
+  // AI metadata
+  expectedKeywords Json?
+  modelAnswer      String?  @db.Text
+  difficulty       String?
+
+  createdAt DateTime @default(now())
+
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  response  Response?
+  followUps Question[] @relation("FollowUps")
+  parent    Question?  @relation("FollowUps", fields: [parentId], references: [id])
+
+  @@index([interviewId])
+  @@map("questions")
+}
+
+// ─────────────────────────────────────────
+// RESPONSES & EVALUATION
+// ─────────────────────────────────────────
+
+model Response {
+  id          String @id @default(cuid())
+  interviewId String
+  questionId  String @unique
+  userId      String
+
+  // Answer content
+  answerText  String? @db.Text
+  audioData   String? @db.Text // base64 encoded
+  transcript  String? @db.Text
+  timeSpent   Int     @default(0) // seconds
+
+  // AI Evaluation
+  score           Float?
+  accuracy        Float?
+  clarity         Float?
+  technicalDepth  Float?
+  communication   Float?
+  confidence      Float?
+  aiComments      String? @db.Text
+  strengths       Json?
+  improvements    Json?
+  modelAnswer     String? @db.Text
+
+  // STAR Analysis (for HR questions)
+  starAnalysis Json? // { situation, task, action, result, missing[] }
+
+  // Speech analytics for this response
+  wpm         Int?
+  fillerWords Json?
+  pauseCount  Int?
+  speechScore Float?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  question  Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([interviewId])
+  @@index([userId])
+  @@map("responses")
+}
+
+// ─────────────────────────────────────────
+// SCORES (historical tracking)
+// ─────────────────────────────────────────
+
+model Score {
+  id          String @id @default(cuid())
+  userId      String
+  interviewId String
+  topic       String
+  score       Float
+  category    String
+  recordedAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([topic])
+  @@map("scores")
+}
+
+// ─────────────────────────────────────────
+// ACHIEVEMENTS & GAMIFICATION
+// ─────────────────────────────────────────
+
+model Achievement {
+  id          String @id @default(cuid())
+  userId      String
+  type        String  // "badge" | "level_up" | "streak"
+  name        String
+  description String
+  icon        String
+  xpAwarded   Int     @default(0)
+  earnedAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("achievements")
+}
+
+// ─────────────────────────────────────────
+// LEARNING PATH
+// ─────────────────────────────────────────
+
+model LearningPath {
+  id     String @id @default(cuid())
+  userId String @unique
+
+  // AI-generated content
+  weakTopics    Json? // [{topic, score, recommendations[]}]
+  strongTopics  Json? // [{topic, score}]
+  dailyGoals    Json? // [{day, tasks[]}]
+  practiceQuestions Json? // [{topic, questions[]}]
+
+  generatedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("learning_paths")
+}

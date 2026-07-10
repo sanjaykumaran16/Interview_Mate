@@ -1,244 +1,274 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { Code, Users, TrendingUp, Clock, CheckCircle, Play, BookOpen } from 'lucide-react';
+import { analyticsApi } from '../services/api';
+import { Link } from 'react-router-dom';
+import {
+  Brain, TrendingUp, Target, Flame, Zap, Star,
+  ChevronRight, Play, BarChart3, FileText, BookOpen,
+  Trophy, Clock, CheckCircle
+} from 'lucide-react';
+
+import { getGamificationFromXp } from '../utils/gamification';
 
 const Dashboard = () => {
   const { user } = useAuth();
-  const [stats, setStats] = useState({
-    totalPractice: 0,
-    codingSessions: 0,
-    hrSessions: 0,
-    lastPractice: null
-  });
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // TODO: Fetch user stats from API
-    // For now, using mock data
-    setStats({
-      totalPractice: 12,
-      codingSessions: 8,
-      hrSessions: 4,
-      lastPractice: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) // 2 days ago
-    });
+    analyticsApi.getDashboard()
+      .then(res => setData(res.data))
+      .catch(() => setData(null))
+      .finally(() => setLoading(false));
   }, []);
 
-  const formatDate = (date) => {
-    if (!date) return 'Never';
-    const now = new Date();
-    const diffTime = Math.abs(now - date);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    
-    if (diffDays === 1) return 'Yesterday';
-    if (diffDays < 7) return `${diffDays} days ago`;
-    return date.toLocaleDateString();
-  };
+  const stats = data?.stats || {};
+  const xp = stats.xp ?? user?.xp ?? 0;
+  const gamification = getGamificationFromXp(xp);
+  const { level, levelName, nextLevelXP, progress, isMaxLevel } = gamification;
 
-  const practiceOptions = [
+  const statCards = [
     {
-      id: 'coding',
-      title: 'Coding Practice',
-      description: 'Practice coding questions with AI-generated problems',
-      icon: Code,
-      color: 'from-blue-500 to-blue-600',
-      bgColor: 'bg-blue-50',
-      borderColor: 'border-blue-200',
-      features: ['Monaco Editor', 'AI Feedback', 'Multiple Languages', 'Progress Tracking']
+      icon: Target, label: 'Total Interviews', value: stats.totalInterviews || 0,
+      color: '#6366f1', bg: 'rgba(99,102,241,0.1)'
     },
     {
-      id: 'hr',
-      title: 'HR Interview Simulator',
-      description: 'Practice behavioral questions with AI-powered interviews',
-      icon: Users,
-      color: 'from-green-500 to-green-600',
-      bgColor: 'bg-green-50',
-      borderColor: 'border-green-200',
-      features: ['Voice Input', 'AI Questions', 'Behavioral Focus', 'Real-time Feedback']
+      icon: TrendingUp, label: 'Avg Score', value: `${stats.avgScore || 0}/100`,
+      color: '#10b981', bg: 'rgba(16,185,129,0.1)'
+    },
+    {
+      icon: Trophy, label: 'Best Score', value: `${stats.bestScore || 0}/100`,
+      color: '#f59e0b', bg: 'rgba(245,158,11,0.1)'
+    },
+    {
+      icon: Flame, label: 'Day Streak', value: `${stats.streak || user?.streak || 0} days`,
+      color: '#ef4444', bg: 'rgba(239,68,68,0.1)'
     }
   ];
 
   const quickActions = [
-    {
-      title: 'Resume Practice',
-      description: 'Continue from where you left off',
-      icon: Play,
-      action: () => console.log('Resume practice'),
-      disabled: stats.totalPractice === 0
-    },
-    {
-      title: 'View History',
-      description: 'Review your past practice sessions',
-      icon: BookOpen,
-      action: () => console.log('View history'),
-      disabled: false
-    }
+    { to: '/interview/setup', icon: Play, label: 'Start Interview', desc: 'Begin a new AI mock interview', primary: true },
+    { to: '/resume', icon: FileText, label: 'Upload Resume', desc: 'Get personalized questions', primary: false },
+    { to: '/analytics', icon: BarChart3, label: 'Analytics', desc: 'View your performance charts', primary: false },
+    { to: '/learning-path', icon: BookOpen, label: 'Learning Path', desc: 'Focus on weak topics', primary: false }
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '32px 24px' }}>
       {/* Header */}
-      <div className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900">
-                Welcome back, {user?.name || 'User'}! 👋
-              </h1>
-              <p className="mt-2 text-gray-600">
-                Ready to ace your next interview? Choose your practice mode below.
-              </p>
-            </div>
-            <div className="flex items-center space-x-4">
-              <div className="text-right">
-                <p className="text-sm text-gray-500">Last practice</p>
-                <p className="text-lg font-semibold text-gray-900">
-                  {formatDate(stats.lastPractice)}
-                </p>
+      <div className="animate-fadeInUp" style={{ marginBottom: '32px' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
+          <div>
+            <h1 style={{ fontSize: '28px', fontWeight: '800', marginBottom: '6px' }}>
+              Hey, {user?.name?.split(' ')[0]} 👋
+            </h1>
+            <p style={{ color: '#64748b', fontSize: '15px' }}>
+              {stats.totalInterviews === 0
+                ? 'Ready to start your interview journey? 🚀'
+                : `You've completed ${stats.totalInterviews} interview${stats.totalInterviews === 1 ? '' : 's'}. Keep going!`}
+            </p>
+          </div>
+          <Link to="/interview/setup" className="btn btn-primary btn-lg" style={{ gap: '10px' }}>
+            <Play size={18} fill="white" /> Start Practice
+          </Link>
+        </div>
+
+        {/* Level & XP Bar */}
+        <div className="glass-card-static" style={{ padding: '20px', marginTop: '20px', display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
+          <div style={{
+            width: '52px', height: '52px', borderRadius: '14px',
+            background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            flexShrink: 0, fontSize: '20px', fontWeight: '800', color: 'white'
+          }}>
+            {level}
+          </div>
+          <div style={{ flex: 1, minWidth: '200px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <div>
+                <span style={{ fontSize: '15px', fontWeight: '700', color: '#a5b4fc' }}>
+                  {stats.levelName || levelName}
+                </span>
+                <span style={{ fontSize: '12px', color: '#475569', marginLeft: '8px' }}>Level {level}</span>
               </div>
+              <span style={{ fontSize: '13px', color: '#64748b' }}>
+                {isMaxLevel ? (
+                  <span style={{ color: '#6366f1', fontWeight: '700' }}>{xp} XP · Max Level</span>
+                ) : (
+                  <>
+                    <span style={{ color: '#6366f1', fontWeight: '700' }}>{xp}</span> / {nextLevelXP} XP
+                  </>
+                )}
+              </span>
+            </div>
+            <div className="progress-bar-container">
+              <div className="progress-bar progress-primary" style={{ width: `${progress}%` }} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '16px', flexShrink: 0 }}>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: '18px', fontWeight: '800', color: '#ef4444' }}>🔥{stats.streak || 0}</div>
+              <div style={{ fontSize: '11px', color: '#475569' }}>Streak</div>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: '18px', fontWeight: '800', color: '#f59e0b' }}>⚡{xp}</div>
+              <div style={{ fontSize: '11px', color: '#475569' }}>Total XP</div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-white rounded-lg shadow-sm border p-6">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                  <TrendingUp className="w-5 h-5 text-blue-600" />
-                </div>
+      {/* Stat Cards */}
+      <div className="animate-fadeInUp stagger-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '32px' }}>
+        {statCards.map(({ icon: Icon, label, value, color, bg }) => (
+          <div key={label} className="glass-card" style={{ padding: '20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <Icon size={20} color={color} />
               </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-gray-500">Total Practice Sessions</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.totalPractice}</p>
+              <div>
+                <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{label}</p>
+                <p style={{ fontSize: '22px', fontWeight: '800', color: '#f1f5f9' }}>{loading ? '—' : value}</p>
               </div>
             </div>
           </div>
+        ))}
+      </div>
 
-          <div className="bg-white rounded-lg shadow-sm border p-6">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
-                  <Code className="w-5 h-5 text-green-600" />
-                </div>
-              </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-gray-500">Coding Sessions</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.codingSessions}</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-lg shadow-sm border p-6">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <div className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center">
-                  <Users className="w-5 h-5 text-purple-600" />
-                </div>
-              </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-gray-500">HR Sessions</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.hrSessions}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Practice Options */}
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-gray-900 mb-6">Choose Your Practice Mode</h2>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {practiceOptions.map((option) => (
-              <div
-                key={option.id}
-                className={`${option.bgColor} ${option.borderColor} border rounded-xl p-6 hover:shadow-lg transition-all duration-200 cursor-pointer group`}
-                onClick={() => {
-                  if (option.id === 'coding') {
-                    window.location.href = '/coding-practice';
-                  } else if (option.id === 'hr') {
-                    window.location.href = '/hr-practice';
-                  }
-                }}
-              >
-                <div className="flex items-start space-x-4">
-                  <div className={`w-12 h-12 bg-gradient-to-r ${option.color} rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform duration-200`}>
-                    <option.icon className="w-6 h-6 text-white" />
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-xl font-bold text-gray-900 mb-2">{option.title}</h3>
-                    <p className="text-gray-600 mb-4">{option.description}</p>
-                    <div className="space-y-2">
-                      {option.features.map((feature, index) => (
-                        <div key={index} className="flex items-center space-x-2">
-                          <CheckCircle className="w-4 h-4 text-green-500" />
-                          <span className="text-sm text-gray-700">{feature}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                <div className="mt-6">
-                  <button className={`w-full py-3 px-4 bg-gradient-to-r ${option.color} text-white font-medium rounded-lg hover:shadow-md transition-all duration-200 transform hover:scale-105`}>
-                    Start {option.title}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '32px' }}>
         {/* Quick Actions */}
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-6">Quick Actions</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {quickActions.map((action, index) => (
-              <div
-                key={index}
-                className={`bg-white rounded-lg shadow-sm border p-6 hover:shadow-md transition-shadow duration-200 ${
-                  action.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
-                }`}
-                onClick={action.disabled ? undefined : action.action}
-              >
-                <div className="flex items-center space-x-4">
-                  <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center">
-                    <action.icon className="w-5 h-5 text-gray-600" />
+        <div className="animate-fadeInUp stagger-2">
+          <h2 style={{ fontSize: '18px', fontWeight: '700', marginBottom: '16px' }}>Quick Actions</h2>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {quickActions.map(({ to, icon: Icon, label, desc, primary }) => (
+              <Link key={to} to={to} style={{ textDecoration: 'none' }}>
+                <div className="glass-card" style={{
+                  padding: '16px', display: 'flex', alignItems: 'center', gap: '14px',
+                  borderColor: primary ? 'rgba(99,102,241,0.3)' : 'rgba(255,255,255,0.06)'
+                }}>
+                  <div style={{
+                    width: '40px', height: '40px', borderRadius: '10px', flexShrink: 0,
+                    background: primary ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'rgba(255,255,255,0.05)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center'
+                  }}>
+                    <Icon size={18} color={primary ? 'white' : '#94a3b8'} />
                   </div>
-                  <div className="flex-1">
-                    <h3 className="text-lg font-semibold text-gray-900">{action.title}</h3>
-                    <p className="text-gray-600">{action.description}</p>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: '14px', fontWeight: '600', color: '#f1f5f9' }}>{label}</div>
+                    <div style={{ fontSize: '12px', color: '#64748b' }}>{desc}</div>
                   </div>
+                  <ChevronRight size={16} color="#475569" />
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </div>
 
-        {/* Tips Section */}
-        <div className="mt-12 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl p-6 border border-indigo-100">
-          <h3 className="text-lg font-semibold text-indigo-900 mb-3">💡 Pro Tips</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-indigo-800">
-            <div className="flex items-start space-x-2">
-              <div className="w-2 h-2 bg-indigo-400 rounded-full mt-2 flex-shrink-0"></div>
-              <p>Practice coding questions daily to improve problem-solving skills</p>
-            </div>
-            <div className="flex items-start space-x-2">
-              <div className="w-2 h-2 bg-indigo-400 rounded-full mt-2 flex-shrink-0"></div>
-              <p>Use the HR simulator to practice common behavioral questions</p>
-            </div>
-            <div className="flex items-start space-x-2">
-              <div className="w-2 h-2 bg-indigo-400 rounded-full mt-2 flex-shrink-0"></div>
-              <p>Review your submissions to identify areas for improvement</p>
-            </div>
-            <div className="flex items-start space-x-2">
-              <div className="w-2 h-2 bg-indigo-400 rounded-full mt-2 flex-shrink-0"></div>
-              <p>Set aside dedicated time each day for interview practice</p>
-            </div>
+        {/* Skill Heatmap Preview */}
+        <div className="animate-fadeInUp stagger-3">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <h2 style={{ fontSize: '18px', fontWeight: '700' }}>Skill Heatmap</h2>
+            <Link to="/analytics" style={{ fontSize: '12px', color: '#818cf8', textDecoration: 'none', fontWeight: '600' }}>View All →</Link>
+          </div>
+          <div className="glass-card-static" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {loading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="skeleton" style={{ height: '32px' }} />
+              ))
+            ) : data?.skillHeatmap?.length > 0 ? (
+              data.skillHeatmap.slice(0, 6).map(({ topic, score }) => (
+                <div key={topic}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                    <span style={{ fontSize: '13px', color: '#94a3b8', fontWeight: '500' }}>{topic.replace('_', ' ')}</span>
+                    <span style={{
+                      fontSize: '13px', fontWeight: '700',
+                      color: score >= 80 ? '#10b981' : score >= 60 ? '#f59e0b' : '#ef4444'
+                    }}>{score}%</span>
+                  </div>
+                  <div className="progress-bar-container" style={{ height: '6px' }}>
+                    <div className="progress-bar" style={{
+                      width: `${score}%`,
+                      background: score >= 80 ? 'linear-gradient(135deg, #10b981, #059669)' :
+                                 score >= 60 ? 'linear-gradient(135deg, #f59e0b, #ef4444)' :
+                                 'linear-gradient(135deg, #ef4444, #dc2626)'
+                    }} />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div style={{ textAlign: 'center', padding: '24px', color: '#475569' }}>
+                <Brain size={32} style={{ marginBottom: '12px', opacity: 0.3 }} />
+                <p style={{ fontSize: '13px' }}>Complete interviews to see your skill heatmap</p>
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Recent Interviews */}
+      {data?.recentInterviews?.length > 0 && (
+        <div className="animate-fadeInUp stagger-4">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <h2 style={{ fontSize: '18px', fontWeight: '700' }}>Recent Interviews</h2>
+            <Link to="/history" style={{ fontSize: '12px', color: '#818cf8', textDecoration: 'none', fontWeight: '600' }}>View All →</Link>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {data.recentInterviews.slice(0, 4).map(iv => (
+              <div key={iv.id} className="glass-card" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+                <div style={{
+                  width: '36px', height: '36px', borderRadius: '10px', flexShrink: 0,
+                  background: iv.status === 'COMPLETED' ? 'rgba(16,185,129,0.15)' : 'rgba(99,102,241,0.15)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center'
+                }}>
+                  {iv.status === 'COMPLETED' ? <CheckCircle size={18} color="#10b981" /> : <Clock size={18} color="#6366f1" />}
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: '14px', fontWeight: '600', color: '#f1f5f9' }}>{iv.title}</div>
+                  <div style={{ fontSize: '12px', color: '#475569' }}>
+                    {new Date(iv.createdAt).toLocaleDateString()} · {iv.difficulty}
+                  </div>
+                </div>
+                {iv.totalScore != null && (
+                  <div style={{
+                    fontSize: '18px', fontWeight: '800',
+                    color: iv.totalScore >= 80 ? '#10b981' : iv.totalScore >= 60 ? '#f59e0b' : '#ef4444'
+                  }}>
+                    {Math.round(iv.totalScore)}/100
+                  </div>
+                )}
+                <Link to={`/interview/${iv.id}/results`} className="btn btn-ghost btn-sm">
+                  View
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Get Started CTA (for new users) */}
+      {!loading && (stats.totalInterviews === 0) && (
+        <div className="glass-card-static animate-fadeInUp" style={{
+          padding: '40px', textAlign: 'center',
+          background: 'linear-gradient(135deg, rgba(99,102,241,0.1), rgba(139,92,246,0.05))',
+          borderColor: 'rgba(99,102,241,0.2)'
+        }}>
+          <div style={{ fontSize: '48px', marginBottom: '16px' }}>🚀</div>
+          <h3 style={{ fontSize: '22px', fontWeight: '800', marginBottom: '8px' }}>Ready to Start?</h3>
+          <p style={{ color: '#64748b', marginBottom: '24px', maxWidth: '400px', margin: '0 auto 24px' }}>
+            Begin your first AI-powered mock interview. Get real-time feedback and improve fast.
+          </p>
+          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Link to="/interview/setup" className="btn btn-primary btn-lg">
+              <Play size={18} fill="white" /> Start First Interview
+            </Link>
+            <Link to="/resume" className="btn btn-secondary btn-lg">
+              <FileText size={18} /> Upload Resume First
+            </Link>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
 
-export default Dashboard; 
+export default Dashboard;

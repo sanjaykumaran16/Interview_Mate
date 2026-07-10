@@ -1,136 +1,240 @@
 # InterviewMate 🚀
 
-An AI-powered interview practice platform that helps you prepare for both coding and HR interviews using cutting-edge AI technology.
+An AI-powered interview practice platform that helps you ace both technical and HR interviews. Practice with dynamically generated questions, get real-time AI feedback, analyze your speech, and track your growth — all in one place.
 
 ## ✨ Features
 
-- **AI-Powered Questions**: Get dynamically generated coding and behavioral interview questions
-- **Code Practice**: Practice coding questions with a Monaco Editor
-- **HR Simulator**: Interactive AI-powered HR interview simulator with voice input
-- **User Authentication**: Secure JWT-based authentication system
-- **Progress Tracking**: Store and review your interview submissions
-- **Voice Integration**: Use Web Speech API for hands-free practice
+- **AI-Powered Interviews**: Fully customizable interview sessions with AI-generated technical and behavioral questions
+- **Real-Time Evaluation**: Get instant AI feedback, scores, and improvement suggestions after each answer
+- **Resume Analysis**: Upload your resume (PDF) for AI-extracted skill assessment and personalized roadmaps
+- **Speech Analytics**: Voice input support with WPM tracking, filler word detection, and confidence scoring
+- **Learning Path**: Personalized AI-generated learning plans based on your weak topics and performance history
+- **Analytics Dashboard**: Rich charts showing your progress, category scores, and performance trends over time
+- **Gamification**: XP points, levels, streaks, and achievements to keep you motivated
+- **User Profiles**: Track target role, experience level, LinkedIn/GitHub links, and interview history
+- **Secure Auth**: JWT-based authentication with access + refresh token rotation
 
 ## 🛠️ Tech Stack
 
-- **Frontend**: React + Vite + TailwindCSS
-- **Backend**: Node.js + Express
-- **Database**: MongoDB Atlas (free tier)
-- **AI**: Groq API (llama3-8b-8192 model)
-- **Authentication**: JWT
-- **Deployment**: Vercel (frontend) + Railway (backend)
+| Layer | Technology |
+|---|---|
+| **Frontend** | React 18 + Vite + TailwindCSS |
+| **UI/UX** | Framer Motion, Lucide React, Recharts, Monaco Editor |
+| **Backend** | Node.js + Express |
+| **Database** | MySQL via Prisma ORM |
+| **AI** | Groq API (`llama-3.3-70b-versatile`) / Google Gemini 2.0 Flash |
+| **Auth** | JWT (access + refresh tokens) |
+| **File Handling** | Multer + pdf-parse (resume upload) |
+| **Deployment** | Vercel (frontend) + Railway / Render (backend) |
 
 ## 🚀 Quick Start
 
 ### Prerequisites
 
 - Node.js 18+ and npm
-- MongoDB Atlas account (free)
+- MySQL database (local or hosted, e.g. PlanetScale, Railway)
 - Groq API key from [console.groq.com](https://console.groq.com)
 
-### Local Development
+### 1. Clone & Install
 
-1. **Clone and install dependencies**
-   ```bash
-   git clone <your-repo>
-   cd InterviewMate
-   npm run install-all
-   ```
+```bash
+git clone <your-repo>
+cd InterviewMate
+npm run install-all
+```
 
-2. **Set up environment variables**
-   
-   Create `.env` file in `/server` directory:
-   ```env
-   MONGO_URI=your_mongodb_atlas_connection_string
-   JWT_SECRET=your_jwt_secret_key
-   GROQ_API_KEY=your_groq_api_key
-   PORT=5000
-   ```
+### 2. Configure Environment Variables
 
-3. **Seed the database**
-   ```bash
-   npm run seed
-   ```
+Create a `.env` file inside the `/server` directory:
 
-4. **Start development servers**
-   ```bash
-   npm run dev
-   ```
+```env
+# Database (MySQL via Prisma)
+DATABASE_URL="mysql://USER:PASSWORD@HOST:PORT/interviewmate_db"
 
-   - Frontend: http://localhost:5173
-   - Backend: http://localhost:5000
+# JWT
+JWT_SECRET=your_jwt_secret_key
+JWT_REFRESH_SECRET=your_jwt_refresh_secret_key
+JWT_EXPIRES_IN=15m
+JWT_REFRESH_EXPIRES_IN=7d
 
-### Setting Up MongoDB Atlas
+# AI Provider (use at least one)
+GROQ_API_KEY=your_groq_api_key
+# GEMINI_API_KEY=your_gemini_api_key   # optional fallback
 
-1. Go to [MongoDB Atlas](https://www.mongodb.com/atlas)
-2. Create a free account and cluster
-3. Create a database user with read/write permissions
-4. Get your connection string from "Connect" button
-5. Replace `<password>` with your actual password
+# Server
+PORT=5034
+NODE_ENV=development
 
-### Getting Groq API Key
+# Frontend URL (for CORS)
+FRONTEND_URL=http://localhost:5173
+```
 
-1. Visit [console.groq.com](https://console.groq.com)
-2. Sign up for a free account
-3. Navigate to API Keys section
-4. Create a new API key
-5. Copy the key to your `.env` file
+### 3. Set Up the Database
+
+Run Prisma migrations to create all tables:
+
+```bash
+cd server
+npx prisma migrate deploy
+```
+
+Or push the schema directly (for development):
+
+```bash
+cd server
+npx prisma db push
+```
+
+### 4. Seed the Database *(Optional)*
+
+```bash
+npm run seed
+```
+
+### 5. Start Development Servers
+
+```bash
+npm run dev
+```
+
+| Service | URL |
+|---|---|
+| Frontend | http://localhost:5173 |
+| Backend API | http://localhost:5034 |
+| Health Check | http://localhost:5034/health |
 
 ## 📁 Project Structure
 
 ```
 InterviewMate/
-├── client/                 # React frontend
+├── client/                     # React frontend (Vite)
 │   ├── src/
-│   │   ├── components/    # Reusable components
-│   │   ├── pages/         # Page components
-│   │   ├── services/      # API calls
-│   │   └── App.jsx        # Main app component
-│   ├── package.json
+│   │   ├── components/         # Reusable UI components (Navbar, LoadingSpinner, etc.)
+│   │   ├── contexts/           # React context (AuthContext)
+│   │   ├── pages/              # Page components
+│   │   │   ├── Landing.jsx
+│   │   │   ├── Login.jsx / Signup.jsx
+│   │   │   ├── Dashboard.jsx
+│   │   │   ├── InterviewSetup.jsx
+│   │   │   ├── InterviewScreen.jsx
+│   │   │   ├── InterviewResults.jsx
+│   │   │   ├── ResumePage.jsx
+│   │   │   ├── Analytics.jsx
+│   │   │   ├── History.jsx
+│   │   │   ├── LearningPath.jsx
+│   │   │   └── Profile.jsx
+│   │   ├── services/           # Axios API call helpers
+│   │   ├── utils/              # Utility functions
+│   │   ├── App.jsx             # Router & layout
+│   │   └── main.jsx            # Entry point
+│   ├── index.html
+│   ├── tailwind.config.js
 │   └── vite.config.js
-├── server/                 # Node.js backend
-│   ├── routes/            # API routes
-│   ├── models/            # MongoDB models
-│   ├── services/          # Business logic
-│   ├── middleware/        # Custom middleware
-│   ├── server.js          # Express server
-│   └── package.json
-├── package.json            # Root package.json
+├── server/                     # Node.js + Express backend
+│   ├── routes/
+│   │   ├── auth.js             # Signup, login, refresh token
+│   │   ├── interviews.js       # Interview session management & AI generation
+│   │   ├── resume.js           # Resume upload, parsing, AI analysis
+│   │   └── analytics.js        # Performance data & statistics
+│   ├── middleware/             # Auth middleware, error handlers
+│   ├── models/                 # Legacy Mongoose models (unused)
+│   ├── lib/
+│   │   └── prisma.js           # Prisma client singleton
+│   ├── prisma/
+│   │   ├── schema.prisma       # Database schema
+│   │   └── migrations/         # Prisma migration history
+│   ├── services/               # AI service logic (Groq/Gemini)
+│   ├── seed.js                 # Database seeder
+│   └── server.js               # Express app entry point
+├── package.json                # Root scripts (concurrently)
 └── README.md
 ```
 
 ## 🔐 API Endpoints
 
-- `POST /api/auth/signup` - User registration
-- `POST /api/auth/login` - User authentication
-- `GET /api/questions` - Get interview questions
-- `POST /api/submissions` - Submit interview answers
-- `GET /api/submissions/:userId` - Get user submissions
+### Auth — `/api/auth`
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/signup` | Register a new user |
+| `POST` | `/login` | Login and receive tokens |
+| `POST` | `/refresh` | Refresh access token |
+| `POST` | `/logout` | Invalidate refresh token |
 
-## 🎯 Usage
+### Interviews — `/api/interviews`
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/` | Create a new interview session |
+| `GET` | `/` | List all interviews for the user |
+| `GET` | `/:id` | Get a specific interview |
+| `POST` | `/:id/start` | Start the interview & generate questions |
+| `POST` | `/:id/respond` | Submit an answer for AI evaluation |
+| `POST` | `/:id/complete` | Complete the interview session |
+| `GET` | `/:id/results` | Get full results & scores |
 
-1. **Sign up/Login** to your account
-2. **Choose practice type**: Coding or HR
-3. **For Coding**: Get AI-generated coding questions and practice in Monaco Editor
-4. **For HR**: Use the AI simulator for behavioral interview practice
-5. **Submit answers** and get AI-powered feedback
-6. **Track progress** in your dashboard
+### Resume — `/api/resume`
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/upload` | Upload and parse a PDF resume |
+| `GET` | `/` | Get the user's latest parsed resume |
+| `GET` | `/roadmap` | Get AI-generated skill roadmap |
+
+### Analytics — `/api/analytics`
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/overview` | Summary stats and scores |
+| `GET` | `/trends` | Performance trends over time |
+| `GET` | `/learning-path` | Get personalized learning path |
+
+## 🎯 Usage Flow
+
+1. **Sign up / Log in** to your account
+2. **Dashboard** — view your stats, streaks, and recent activity
+3. **Setup Interview** — choose role, company, difficulty, and question types
+4. **Interview Screen** — answer AI questions via text or voice; get follow-up questions
+5. **Results** — see per-question scores, AI comments, and model answers
+6. **Resume** — upload your PDF to get skill assessments and a tailored roadmap
+7. **Learning Path** — follow your personalized daily study plan
+8. **Analytics** — track your improvement with charts and category breakdowns
+
+## 🗄️ Database Schema (Key Models)
+
+| Model | Description |
+|---|---|
+| `User` | Auth, XP, level, streak, stats |
+| `Profile` | Avatar, bio, target role, experience |
+| `Interview` | Session with role, company, difficulty, scores |
+| `Question` | AI-generated questions with categories (Technical, HR, DSA, etc.) |
+| `Response` | User answers with AI scores, STAR analysis, speech analytics |
+| `Resume` | Parsed PDF with skills, experience, projects, AI roadmap |
+| `Achievement` | Badges and rewards |
+| `LearningPath` | AI-generated weak/strong topics and daily goals |
+
+## 🔑 Getting a Groq API Key
+
+1. Visit [console.groq.com](https://console.groq.com)
+2. Sign up for a free account
+3. Go to **API Keys** and create a new key
+4. Add it to `server/.env` as `GROQ_API_KEY`
+
+> The platform defaults to `llama-3.3-70b-versatile`. You can override this via `GROQ_MODEL` in your `.env`.
 
 ## 🤝 Contributing
 
 1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Submit a pull request
+2. Create a feature branch (`git checkout -b feature/my-feature`)
+3. Commit your changes
+4. Open a pull request
 
-## 🆘 Support
+## 🆘 Troubleshooting
 
-If you encounter any issues:
-1. Check the console for error messages
-2. Verify your environment variables
-3. Ensure MongoDB Atlas is accessible
-4. Check Groq API key validity
+| Issue | Fix |
+|---|---|
+| DB connection error | Check `DATABASE_URL` format and that MySQL is running |
+| AI not responding | Verify `GROQ_API_KEY` is valid at [console.groq.com](https://console.groq.com) |
+| CORS errors | Ensure `FRONTEND_URL` in `.env` matches your dev server URL |
+| Prisma migration errors | Run `npx prisma generate` then `npx prisma db push` |
+| Port conflicts | Change `PORT` in `server/.env` (default: `5034`) |
 
 ---
 
-**Happy Interview Practice! 🎉** 
+**Happy Interview Practice! 🎉**

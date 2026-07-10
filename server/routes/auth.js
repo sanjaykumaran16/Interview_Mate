@@ -1,302 +1,291 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import User from '../models/User.js';
-import { authenticateToken, generateToken } from '../middleware/auth.js';
+import prisma from '../lib/prisma.js';
+import { authenticateToken, generateAccessToken, generateRefreshToken } from '../middleware/auth.js';
+import { syncUserGamification } from '../lib/gamification.js';
+import jwt from 'jsonwebtoken';
 
 const router = express.Router();
 
-/**
- * @route   POST /api/auth/signup
- * @desc    Register a new user
- * @access  Public
- */
+// ─── SIGNUP ──────────────────────────────────────────────────────────────────
+
 router.post('/signup', async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    const normalizedEmail = String(email || '').trim().toLowerCase();
 
-    // Validation
     if (!name || !email || !password) {
-      return res.status(400).json({
-        error: 'Missing Required Fields',
-        message: 'Name, email, and password are required'
-      });
+      return res.status(400).json({ error: 'Validation Error', message: 'Name, email, and password are required' });
     }
 
     if (password.length < 6) {
-      return res.status(400).json({
-        error: 'Invalid Password',
-        message: 'Password must be at least 6 characters long'
-      });
+      return res.status(400).json({ error: 'Validation Error', message: 'Password must be at least 6 characters' });
     }
 
-    // Check if user already exists
-    const existingUser = await User.findOne({ email: normalizedEmail });
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      return res.status(400).json({ error: 'Validation Error', message: 'Please enter a valid email address' });
+    }
 
+    const existingUser = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
     if (existingUser) {
-      return res.status(400).json({
-        error: 'Email Already Exists',
-        message: 'An account with this email already exists'
-      });
+      return res.status(409).json({ error: 'Conflict', message: 'An account with this email already exists' });
     }
 
-    // Create new user
-    const user = new User({
-      name,
-      email: normalizedEmail,
-      password // This will be hashed by the virtual setter
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    const user = await prisma.user.create({
+      data: {
+        name: name.trim(),
+        email: email.toLowerCase().trim(),
+        passwordHash,
+        profile: { create: {} } // Create empty profile
+      },
+      select: {
+        id: true, name: true, email: true, xp: true, level: true, streak: true,
+        totalInterviews: true, avgScore: true, createdAt: true
+      }
     });
 
-    await user.save();
+    // Award signup achievement
+    await prisma.achievement.create({
+      data: {
+        userId: user.id,
+        type: 'badge',
+        name: 'Welcome Aboard!',
+        description: 'Created your InterviewMate account',
+        icon: '🎉',
+        xpAwarded: 100
+      }
+    });
 
-    // Generate JWT token
-    const token = generateToken(user._id);
+    await prisma.user.update({ where: { id: user.id }, data: { xp: 100 } });
+    const gamification = await syncUserGamification(prisma, user.id);
 
-    // Update last login
-    user.lastLogin = new Date();
-    await user.save();
+    const accessToken = generateAccessToken(user.id);
+    const refreshToken = generateRefreshToken(user.id);
+
+    // Store refresh token
+    await prisma.refreshToken.create({
+      data: {
+        token: refreshToken,
+        userId: user.id,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+      }
+    });
 
     res.status(201).json({
-      message: 'User created successfully',
-      token,
-      user: user.getPublicProfile()
+      message: 'Account created successfully',
+      accessToken,
+      refreshToken,
+      user: { ...user, xp: gamification.xp, level: gamification.level }
     });
 
   } catch (error) {
     console.error('Signup error:', error);
-    
-    if (error.name === 'ValidationError') {
-      return res.status(400).json({
-        error: 'Validation Error',
-        message: error.message
-      });
-    }
-    
-    res.status(500).json({
-      error: 'Server Error',
-      message: 'Failed to create user account'
-    });
+    res.status(500).json({ error: 'Server Error', message: 'Failed to create account' });
   }
 });
 
-/**
- * @route   POST /api/auth/login
- * @desc    Authenticate user and return JWT token
- * @access  Public
- */
+// ─── LOGIN ────────────────────────────────────────────────────────────────────
+
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    const normalizedEmail = String(email || '').trim().toLowerCase();
 
-    // Validation
     if (!email || !password) {
-      return res.status(400).json({
-        error: 'Missing Credentials',
-        message: 'Email and password are required'
-      });
+      return res.status(400).json({ error: 'Validation Error', message: 'Email and password are required' });
     }
 
-    // Find user by credentials
-    const user = await User.findByCredentials(normalizedEmail, password);
-    
-    if (!user) {
-      return res.status(401).json({
-        error: 'Invalid Credentials',
-        message: 'Email or password is incorrect'
-      });
+    const user = await prisma.user.findUnique({
+      where: { email: email.toLowerCase() },
+      select: {
+        id: true, name: true, email: true, passwordHash: true, isActive: true,
+        xp: true, level: true, streak: true, lastStreakDate: true,
+        totalInterviews: true, avgScore: true, bestScore: true, createdAt: true
+      }
+    });
+
+    if (!user || !user.isActive) {
+      return res.status(401).json({ error: 'Invalid Credentials', message: 'Invalid email or password' });
     }
 
-    // Check if account is active
-    if (!user.isActive) {
-      return res.status(401).json({
-        error: 'Account Deactivated',
-        message: 'Your account has been deactivated. Please contact support.'
-      });
+    const isMatch = await bcrypt.compare(password, user.passwordHash);
+    if (!isMatch) {
+      return res.status(401).json({ error: 'Invalid Credentials', message: 'Invalid email or password' });
     }
 
-    // Generate JWT token
-    const token = generateToken(user._id);
+    // Update streak
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const lastStreak = user.lastStreakDate ? new Date(user.lastStreakDate) : null;
+    let newStreak = user.streak;
+    let streakBonus = 0;
 
-    // Update last login
-    user.lastLogin = new Date();
-    await user.save();
+    if (lastStreak) {
+      const dayDiff = Math.floor((today - lastStreak) / (1000 * 60 * 60 * 24));
+      if (dayDiff === 1) {
+        newStreak += 1;
+        streakBonus = 25;
+      } else if (dayDiff > 1) {
+        newStreak = 1; // Reset streak
+      }
+    } else {
+      newStreak = 1;
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        lastLogin: new Date(),
+        streak: newStreak,
+        lastStreakDate: today,
+        xp: { increment: streakBonus }
+      }
+    });
+
+    const accessToken = generateAccessToken(user.id);
+    const refreshToken = generateRefreshToken(user.id);
+
+    await prisma.refreshToken.create({
+      data: {
+        token: refreshToken,
+        userId: user.id,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+      }
+    });
+
+    const gamification = await syncUserGamification(prisma, user.id);
+    const { passwordHash, ...safeUser } = user;
 
     res.json({
       message: 'Login successful',
-      token,
-      user: user.getPublicProfile()
+      accessToken,
+      refreshToken,
+      user: {
+        ...safeUser,
+        xp: gamification.xp,
+        level: gamification.level,
+        streak: gamification.streak,
+      }
     });
 
   } catch (error) {
     console.error('Login error:', error);
-    
-    if (error.message === 'Invalid email or password') {
-      return res.status(401).json({
-        error: 'Invalid Credentials',
-        message: 'Email or password is incorrect'
-      });
-    }
-    
-    res.status(500).json({
-      error: 'Server Error',
-      message: 'Failed to authenticate user'
-    });
+    res.status(500).json({ error: 'Server Error', message: 'Failed to login' });
   }
 });
 
-/**
- * @route   GET /api/auth/profile
- * @desc    Get current user profile
- * @access  Private
- */
-router.get('/profile', authenticateToken, async (req, res) => {
+// ─── REFRESH TOKEN ────────────────────────────────────────────────────────────
+
+router.post('/refresh', async (req, res) => {
   try {
+    const { refreshToken } = req.body;
+    if (!refreshToken) {
+      return res.status(401).json({ error: 'No refresh token' });
+    }
+
+    const stored = await prisma.refreshToken.findUnique({ where: { token: refreshToken } });
+    if (!stored || stored.expiresAt < new Date()) {
+      return res.status(401).json({ error: 'Invalid or expired refresh token' });
+    }
+
+    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+    const newAccessToken = generateAccessToken(decoded.userId);
+
+    res.json({ accessToken: newAccessToken });
+  } catch (error) {
+    res.status(401).json({ error: 'Invalid refresh token' });
+  }
+});
+
+// ─── LOGOUT ───────────────────────────────────────────────────────────────────
+
+router.post('/logout', authenticateToken, async (req, res) => {
+  try {
+    const { refreshToken } = req.body;
+    if (refreshToken) {
+      await prisma.refreshToken.deleteMany({ where: { token: refreshToken } });
+    }
+    res.json({ message: 'Logged out successfully' });
+  } catch (error) {
+    res.status(500).json({ error: 'Logout failed' });
+  }
+});
+
+// ─── GET ME ───────────────────────────────────────────────────────────────────
+
+router.get('/me', authenticateToken, async (req, res) => {
+  try {
+    const gamification = await syncUserGamification(prisma, req.user.id);
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: {
+        id: true, name: true, email: true, xp: true, level: true, streak: true,
+        totalInterviews: true, avgScore: true, bestScore: true, createdAt: true,
+        profile: true,
+        achievements: { orderBy: { earnedAt: 'desc' }, take: 10 },
+        _count: { select: { interviews: true } }
+      }
+    });
     res.json({
-      user: req.user.getPublicProfile()
+      user: {
+        ...user,
+        xp: gamification.xp,
+        level: gamification.level,
+        streak: gamification.streak,
+      }
     });
   } catch (error) {
-    console.error('Profile fetch error:', error);
-    res.status(500).json({
-      error: 'Server Error',
-      message: 'Failed to fetch user profile'
-    });
+    res.status(500).json({ error: 'Failed to get user' });
   }
 });
 
-/**
- * @route   PUT /api/auth/profile
- * @desc    Update user profile
- * @access  Private
- */
+// ─── UPDATE PROFILE ───────────────────────────────────────────────────────────
+
 router.put('/profile', authenticateToken, async (req, res) => {
   try {
-    const { name, email } = req.body;
-    const updates = {};
+    const { name, bio, targetRole, experience, linkedIn, github, phone } = req.body;
 
-    // Only allow updating name and email
-    if (name && name !== req.user.name) {
-      updates.name = name;
+    if (name) {
+      await prisma.user.update({ where: { id: req.user.id }, data: { name: name.trim() } });
     }
 
-    if (email && email !== req.user.email) {
-      // Check if email is already taken
-      const existingUser = await User.findOne({ email });
-      if (existingUser) {
-        return res.status(400).json({
-          error: 'Email Already Exists',
-          message: 'An account with this email already exists'
-        });
-      }
-      updates.email = email;
-    }
-
-    if (Object.keys(updates).length === 0) {
-      return res.status(400).json({
-        error: 'No Updates',
-        message: 'No valid updates provided'
-      });
-    }
-
-    // Update user
-    const updatedUser = await User.findByIdAndUpdate(
-      req.user._id,
-      updates,
-      { new: true, runValidators: true }
-    ).select('-passwordHash');
-
-    res.json({
-      message: 'Profile updated successfully',
-      user: updatedUser.getPublicProfile()
+    const profile = await prisma.profile.upsert({
+      where: { userId: req.user.id },
+      update: { bio, targetRole, experience, linkedIn, github, phone },
+      create: { userId: req.user.id, bio, targetRole, experience, linkedIn, github, phone }
     });
 
+    res.json({ message: 'Profile updated', profile });
   } catch (error) {
-    console.error('Profile update error:', error);
-    
-    if (error.name === 'ValidationError') {
-      return res.status(400).json({
-        error: 'Validation Error',
-        message: error.message
-      });
-    }
-    
-    res.status(500).json({
-      error: 'Server Error',
-      message: 'Failed to update profile'
-    });
+    res.status(500).json({ error: 'Failed to update profile' });
   }
 });
 
-/**
- * @route   POST /api/auth/change-password
- * @desc    Change user password
- * @access  Private
- */
-router.post('/change-password', authenticateToken, async (req, res) => {
+// ─── CHANGE PASSWORD ──────────────────────────────────────────────────────────
+
+router.put('/change-password', authenticateToken, async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
 
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({
-        error: 'Missing Fields',
-        message: 'Current password and new password are required'
-      });
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);
+
+    if (!isMatch) {
+      return res.status(401).json({ error: 'Current password is incorrect' });
     }
 
     if (newPassword.length < 6) {
-      return res.status(400).json({
-        error: 'Invalid Password',
-        message: 'New password must be at least 6 characters long'
-      });
+      return res.status(400).json({ error: 'New password must be at least 6 characters' });
     }
 
-    // Verify current password
-    const user = await User.findById(req.user._id);
-    const isMatch = user.checkPassword(currentPassword);
-    
-    if (!isMatch) {
-      return res.status(400).json({
-        error: 'Invalid Password',
-        message: 'Current password is incorrect'
-      });
-    }
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await prisma.user.update({ where: { id: req.user.id }, data: { passwordHash } });
 
-    // Update password
-    user.password = newPassword; // This will be hashed by the virtual setter
-    await user.save();
-
-    res.json({
-      message: 'Password changed successfully'
-    });
-
+    res.json({ message: 'Password changed successfully' });
   } catch (error) {
-    console.error('Password change error:', error);
-    res.status(500).json({
-      error: 'Server Error',
-      message: 'Failed to change password'
-    });
+    res.status(500).json({ error: 'Failed to change password' });
   }
 });
 
-/**
- * @route   POST /api/auth/logout
- * @desc    Logout user (client-side token removal)
- * @access  Private
- */
-router.post('/logout', authenticateToken, async (req, res) => {
-  try {
-    // In a stateless JWT system, logout is handled client-side
-    // But we can update last activity or add to a blacklist if needed
-    res.json({
-      message: 'Logout successful'
-    });
-  } catch (error) {
-    console.error('Logout error:', error);
-    res.status(500).json({
-      error: 'Server Error',
-      message: 'Failed to logout'
-    });
-  }
-});
-
-export default router; 
+export default router;

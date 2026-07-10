@@ -1,231 +1,178 @@
-import React, { useState } from 'react'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
-import { 
-  Menu, 
-  X, 
-  User, 
-  LogOut, 
-  Settings, 
-  Code, 
-  Users,
-  Home,
-  BarChart3
-} from 'lucide-react'
+import React, { useState } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import {
+  Brain, LayoutDashboard, FileText, BarChart3, History,
+  User, BookOpen, LogOut, Menu, X, Zap, ChevronDown
+} from 'lucide-react';
+
+import { calculateLevelFromXp } from '../utils/gamification';
 
 const Navbar = () => {
-  const { user, logout } = useAuth()
-  const navigate = useNavigate()
-  const location = useLocation()
-  const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
-  const handleLogout = () => {
-    logout()
-    navigate('/')
-    setIsMenuOpen(false)
-  }
-
-  const isActive = (path) => location.pathname === path
+  const handleLogout = async () => {
+    await logout();
+    navigate('/');
+  };
 
   const navLinks = [
-    { path: '/', label: 'Home', icon: Home },
-    { path: '/dashboard', label: 'Dashboard', icon: BarChart3, protected: true },
-  ]
+    { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+    { to: '/interview/setup', icon: Brain, label: 'Practice' },
+    { to: '/resume', icon: FileText, label: 'Resume' },
+    { to: '/analytics', icon: BarChart3, label: 'Analytics' },
+    { to: '/history', icon: History, label: 'History' },
+    { to: '/learning-path', icon: BookOpen, label: 'Learn' }
+  ];
+
+  const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + '/');
+
+  if (!user && location.pathname === '/') {
+    return (
+      <nav style={{
+        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50, height: '64px',
+        background: 'rgba(10,15,30,0.8)', backdropFilter: 'blur(20px)',
+        borderBottom: '1px solid rgba(255,255,255,0.06)',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        padding: '0 24px'
+      }}>
+        <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '10px', textDecoration: 'none' }}>
+          <div style={{
+            width: '36px', height: '36px', borderRadius: '10px',
+            background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center'
+          }}>
+            <Brain size={20} color="white" />
+          </div>
+          <span style={{ fontSize: '18px', fontWeight: '800', color: '#f1f5f9' }}>
+            Interview<span style={{ color: '#6366f1' }}>Mate</span>
+          </span>
+        </Link>
+        <div style={{ display: 'flex', gap: '12px' }}>
+          <Link to="/login" className="btn btn-ghost btn-sm">Log In</Link>
+          <Link to="/signup" className="btn btn-primary btn-sm">Get Started</Link>
+        </div>
+      </nav>
+    );
+  }
+
+  if (!user) return null;
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-sm border-b border-gray-200 shadow-soft">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
-          {/* Logo */}
-          <Link to="/" className="flex items-center space-x-2">
-            <div className="w-8 h-8 bg-gradient-to-br from-primary-500 to-purple-600 rounded-lg flex items-center justify-center">
-              <Code className="w-5 h-5 text-white" />
-            </div>
-            <span className="text-xl font-bold gradient-text">InterviewMate</span>
-          </Link>
-
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center space-x-8">
-            {navLinks.map((link) => {
-              if (link.protected && !user) return null
-              const Icon = link.icon
-              return (
-                <Link
-                  key={link.path}
-                  to={link.path}
-                  className={`flex items-center space-x-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    isActive(link.path)
-                      ? 'text-primary-600 bg-primary-50'
-                      : 'text-gray-600 hover:text-primary-600 hover:bg-gray-50'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{link.label}</span>
-                </Link>
-              )
-            })}
+    <nav style={{
+      position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50, height: '64px',
+      background: 'rgba(10,15,30,0.9)', backdropFilter: 'blur(20px)',
+      borderBottom: '1px solid rgba(255,255,255,0.06)'
+    }}>
+      <div style={{ maxWidth: '1400px', margin: '0 auto', height: '100%', padding: '0 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        {/* Logo */}
+        <Link to="/dashboard" style={{ display: 'flex', alignItems: 'center', gap: '10px', textDecoration: 'none' }}>
+          <div style={{
+            width: '32px', height: '32px', borderRadius: '8px',
+            background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center'
+          }}>
+            <Brain size={18} color="white" />
           </div>
+          <span style={{ fontSize: '16px', fontWeight: '800', color: '#f1f5f9' }}>
+            Interview<span style={{ color: '#6366f1' }}>Mate</span>
+          </span>
+        </Link>
 
-          {/* User Menu / Auth Buttons */}
-          <div className="hidden md:flex items-center space-x-4">
-            {user ? (
-              <div className="relative">
-                <button
-                  onClick={() => setIsMenuOpen(!isMenuOpen)}
-                  className="flex items-center space-x-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:text-primary-600 hover:bg-gray-50 transition-colors"
-                >
-                  <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center">
-                    <User className="w-4 h-4 text-primary-600" />
-                  </div>
-                  <span>{user.username}</span>
-                </button>
-
-                {/* Dropdown Menu */}
-                {isMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-strong border border-gray-100 py-2 z-50">
-                    <Link
-                      to="/dashboard"
-                      className="flex items-center space-x-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                      onClick={() => setIsMenuOpen(false)}
-                    >
-                      <BarChart3 className="w-4 h-4" />
-                      <span>Dashboard</span>
-                    </Link>
-                    <Link
-                      to="/profile"
-                      className="flex items-center space-x-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                      onClick={() => setIsMenuOpen(false)}
-                    >
-                      <Settings className="w-4 h-4" />
-                      <span>Settings</span>
-                    </Link>
-                    <hr className="my-2" />
-                    <button
-                      onClick={handleLogout}
-                      className="flex items-center space-x-2 w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      <span>Logout</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="flex items-center space-x-3">
-                <Link
-                  to="/login"
-                  className="px-4 py-2 text-sm font-medium text-gray-700 hover:text-primary-600 transition-colors"
-                >
-                  Login
-                </Link>
-                <Link
-                  to="/signup"
-                  className="btn-primary"
-                >
-                  Get Started
-                </Link>
-              </div>
-            )}
-          </div>
-
-          {/* Mobile Menu Button */}
-          <div className="md:hidden">
-            <button
-              onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="p-2 rounded-lg text-gray-600 hover:text-primary-600 hover:bg-gray-50 transition-colors"
+        {/* Nav Links */}
+        <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+          {navLinks.map(({ to, icon: Icon, label }) => (
+            <Link
+              key={to}
+              to={to}
+              style={{
+                display: 'flex', alignItems: 'center', gap: '6px',
+                padding: '6px 12px', borderRadius: '8px', textDecoration: 'none',
+                fontSize: '13px', fontWeight: '600',
+                color: isActive(to) ? '#a5b4fc' : '#64748b',
+                background: isActive(to) ? 'rgba(99,102,241,0.15)' : 'transparent',
+                transition: 'all 0.2s'
+              }}
             >
-              {isMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
-          </div>
+              <Icon size={15} />
+              <span className="hidden md:inline">{label}</span>
+            </Link>
+          ))}
         </div>
 
-        {/* Mobile Menu */}
-        {isMenuOpen && (
-          <div className="md:hidden border-t border-gray-200 py-4">
-            <div className="space-y-2">
-              {navLinks.map((link) => {
-                if (link.protected && !user) return null
-                const Icon = link.icon
-                return (
-                  <Link
-                    key={link.path}
-                    to={link.path}
-                    className={`flex items-center space-x-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                      isActive(link.path)
-                        ? 'text-primary-600 bg-primary-50'
-                        : 'text-gray-600 hover:text-primary-600 hover:bg-gray-50'
-                    }`}
-                    onClick={() => setIsMenuOpen(false)}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{link.label}</span>
-                  </Link>
-                )
-              })}
+        {/* User Menu */}
+        <div style={{ position: 'relative' }}>
+          <button
+            onClick={() => setProfileOpen(!profileOpen)}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '8px',
+              background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)',
+              borderRadius: '10px', padding: '6px 12px', cursor: 'pointer', color: '#f1f5f9'
+            }}
+          >
+            <div style={{
+              width: '28px', height: '28px', borderRadius: '50%',
+              background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: '12px', fontWeight: '700', color: 'white'
+            }}>
+              {user.name?.[0]?.toUpperCase()}
             </div>
-
-            <hr className="my-4" />
-
-            {user ? (
-              <div className="space-y-2">
-                <div className="px-3 py-2 text-sm text-gray-500">
-                  Signed in as <span className="font-medium text-gray-700">{user.username}</span>
-                </div>
-                <Link
-                  to="/dashboard"
-                  className="flex items-center space-x-2 px-3 py-2 rounded-lg text-sm text-gray-700 hover:bg-gray-50"
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  <BarChart3 className="w-4 h-4" />
-                  <span>Dashboard</span>
-                </Link>
-                <Link
-                  to="/profile"
-                  className="flex items-center space-x-2 px-3 py-2 rounded-lg text-sm text-gray-700 hover:bg-gray-50"
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  <Settings className="w-4 h-4" />
-                  <span>Settings</span>
-                </Link>
-                <button
-                  onClick={handleLogout}
-                  className="flex items-center space-x-2 w-full px-3 py-2 rounded-lg text-sm text-red-600 hover:bg-red-50"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>Logout</span>
-                </button>
+            <div style={{ textAlign: 'left' }}>
+              <div style={{ fontSize: '12px', fontWeight: '600' }}>{user.name?.split(' ')[0]}</div>
+              <div style={{ fontSize: '10px', color: '#6366f1', fontWeight: '600' }}>
+                ⚡ {user.xp || 0} XP · Lv.{calculateLevelFromXp(user.xp || 0)}
               </div>
-            ) : (
-              <div className="space-y-2">
-                <Link
-                  to="/login"
-                  className="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50"
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  Login
-                </Link>
-                <Link
-                  to="/signup"
-                  className="block px-3 py-2 rounded-lg text-sm font-medium bg-primary-600 text-white text-center hover:bg-primary-700"
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  Get Started
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
+            </div>
+            <ChevronDown size={14} color="#64748b" />
+          </button>
+
+          {profileOpen && (
+            <div style={{
+              position: 'absolute', right: 0, top: '110%',
+              background: 'rgba(13,21,38,0.98)', border: '1px solid rgba(255,255,255,0.08)',
+              borderRadius: '12px', padding: '8px', minWidth: '180px',
+              backdropFilter: 'blur(20px)', zIndex: 100,
+              boxShadow: '0 20px 40px rgba(0,0,0,0.5)'
+            }}>
+              <Link
+                to="/profile"
+                onClick={() => setProfileOpen(false)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '10px',
+                  padding: '10px 12px', borderRadius: '8px', textDecoration: 'none',
+                  color: '#94a3b8', fontSize: '13px', fontWeight: '500',
+                  transition: 'all 0.2s'
+                }}
+                onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.05)'}
+                onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+              >
+                <User size={15} /> Profile
+              </Link>
+              <div style={{ height: '1px', background: 'rgba(255,255,255,0.06)', margin: '4px 0' }} />
+              <button
+                onClick={() => { handleLogout(); setProfileOpen(false); }}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '10px',
+                  padding: '10px 12px', borderRadius: '8px', width: '100%', textAlign: 'left',
+                  background: 'transparent', border: 'none', cursor: 'pointer',
+                  color: '#ef4444', fontSize: '13px', fontWeight: '500', transition: 'all 0.2s'
+                }}
+                onMouseEnter={e => e.currentTarget.style.background = 'rgba(239,68,68,0.1)'}
+                onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+              >
+                <LogOut size={15} /> Log Out
+              </button>
+            </div>
+          )}
+        </div>
       </div>
-
-      {/* Click outside to close mobile menu */}
-      {isMenuOpen && (
-        <div 
-          className="fixed inset-0 z-40 md:hidden" 
-          onClick={() => setIsMenuOpen(false)}
-        />
-      )}
     </nav>
-  )
-}
+  );
+};
 
-export default Navbar 
+export default Navbar;
